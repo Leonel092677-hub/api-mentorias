@@ -1,0 +1,76 @@
+// Sistema de Gestion de Mentorias Academicas
+// Dos tablas maestras (Usuario, Categoria) y una transaccional (Mentoria).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum RolUsuario {
+  ESTUDIANTE
+  MENTOR
+}
+
+enum EstadoMentoria {
+  PENDIENTE
+  ACEPTADA
+  REALIZADA
+  CANCELADA
+}
+
+model Usuario {
+  id        Int        @id @default(autoincrement())
+  nombre    String
+  email     String     @unique
+  rol       RolUsuario @default(ESTUDIANTE)
+  activo    Boolean    @default(true)
+  creadoEn  DateTime   @default(now()) @map("creado_en")
+
+  comoMentor     Mentoria[] @relation("MentoriasDelMentor")
+  comoEstudiante Mentoria[] @relation("MentoriasDelEstudiante")
+
+  @@index([rol])
+  @@map("usuarios")
+}
+
+model Categoria {
+  id          Int        @id @default(autoincrement())
+  nombre      String     @unique
+  descripcion String?
+  activa      Boolean    @default(true)
+  creadaEn    DateTime   @default(now()) @map("creada_en")
+
+  mentorias Mentoria[]
+
+  @@map("categorias")
+}
+
+/// Tabla transaccional. Una mentoria es un hecho agendado: se crea, se
+/// acepta, se realiza o se cancela, pero no se edita ni se borra.
+model Mentoria {
+  id           Int            @id @default(autoincrement())
+  estudianteId Int            @map("estudiante_id")
+  mentorId     Int            @map("mentor_id")
+  categoriaId  Int            @map("categoria_id")
+  agendadaPara DateTime       @map("agendada_para")
+  duracionMin  Int            @default(60) @map("duracion_min")
+  estado       EstadoMentoria @default(PENDIENTE)
+  notas        String?
+  creadaEn     DateTime       @default(now()) @map("creada_en")
+
+  estudiante Usuario   @relation("MentoriasDelEstudiante", fields: [estudianteId], references: [id])
+  mentor     Usuario   @relation("MentoriasDelMentor", fields: [mentorId], references: [id])
+  categoria  Categoria @relation(fields: [categoriaId], references: [id])
+
+  // Un mentor no puede tener dos mentorias vivas a la misma hora.
+  // La restriccion la impone la base, no solo el servicio.
+  @@unique([mentorId, agendadaPara], name: "agenda_del_mentor")
+  @@index([estudianteId])
+  @@index([agendadaPara])
+  @@index([estado])
+  @@map("mentorias")
+}
